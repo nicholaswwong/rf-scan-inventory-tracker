@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RF-Scan Inventory Tracker — Mock Portfolio Project</title>
+<style>
+  :root{--bg:#0f1419;--card:#1a222c;--line:#2a3644;--text:#e8eef4;--muted:#93a5b5;--ok:#3fb97c;--warn:#e0a13e;--accent:#4da3ff}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--text)}
+  main{max-width:920px;margin:0 auto;padding:32px 20px 56px}
+  h1{font-size:26px;margin:0 0 6px} .sub{color:var(--muted);margin:0 0 24px;line-height:1.5}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px} @media(max-width:700px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .card h2{font-size:15px;margin:0 0 14px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
+  input,select{width:100%;padding:11px 12px;border-radius:9px;border:1px solid var(--line);background:#121a23;color:var(--text);font-size:15px}
+  .row{display:flex;gap:10px} .row>*{flex:1}
+  button{margin-top:16px;width:100%;padding:12px;border:0;border-radius:9px;background:var(--accent);color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+  button:hover{filter:brightness(1.08)} #msg{min-height:20px;margin-top:10px;font-size:14px}
+  table{width:100%;border-collapse:collapse;font-size:14px} th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:600} tbody tr{cursor:pointer} tbody tr:hover{background:#212d3a}
+  .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
+  .ok{background:rgba(63,185,124,.16);color:var(--ok)} .warn{background:rgba(224,161,62,.16);color:var(--warn)}
+  ul{margin:0;padding:0;list-style:none;font-size:14px} li{padding:8px 0;border-bottom:1px solid var(--line);color:var(--muted)}
+  li b{color:var(--text)} .stats{display:flex;gap:16px;margin-bottom:16px}
+  .stat{flex:1;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;text-align:center}
+  .stat .n{font-size:28px;font-weight:700} .stat .l{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+</style>
+</head>
+<body>
+<main>
+  <h1>RF-Scan Inventory Tracker</h1>
+  <p class="sub">Mock portfolio project — all SKUs, locations, and readings are invented. Scan a barcode to move stock between temperature-controlled locations.</p>
+
+  <div class="stats">
+    <div class="stat"><div class="n" id="s-skus">0</div><div class="l">SKUs</div></div>
+    <div class="stat"><div class="n" id="s-units">0</div><div class="l">Units on hand</div></div>
+    <div class="stat"><div class="n" id="s-scans">0</div><div class="l">Scans this session</div></div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Scanner</h2>
+      <label for="barcode">Barcode / SKU</label>
+      <input id="barcode" placeholder="e.g. SKU-1001" autocomplete="off">
+      <div class="row">
+        <div><label for="action">Action</label>
+          <select id="action"><option value="in">Scan in</option><option value="out">Scan out</option><option value="transfer">Transfer</option></select></div>
+        <div><label for="qty">Qty</label><input id="qty" type="number" value="1" min="1"></div>
+      </div>
+      <label for="loc">Location</label>
+      <select id="loc"></select>
+      <button id="go">Record scan</button>
+      <div id="msg" role="status"></div>
+    </section>
+
+    <section class="card">
+      <h2>Scan history</h2>
+      <ul id="log"><li>No scans yet — try <b>SKU-1001</b>.</li></ul>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:16px">
+    <h2>Stock on hand (click a row to load it)</h2>
+    <table><thead><tr><th>SKU</th><th>Item</th><th>Location</th><th>Temp</th><th>Qty</th></tr></thead>
+    <tbody id="rows"></tbody></table>
+  </section>
+</main>
+<script>
+const locations = [
+  {name:"Cold Room A", temp:-18, range:[-25,-15]},
+  {name:"Cold Room B", temp:-4,  range:[-25,-15]},
+  {name:"Fridge 1",    temp:4,   range:[2,8]},
+  {name:"Ambient Shelf 3", temp:21, range:[15,25]},
+];
+let stock = [
+  {sku:"SKU-1001", item:"Frozen reagent kit (mock)", loc:"Cold Room A", qty:42},
+  {sku:"SKU-1002", item:"Chilled sample pack (mock)", loc:"Fridge 1", qty:17},
+  {sku:"SKU-1003", item:"Ambient consumable box (mock)", loc:"Ambient Shelf 3", qty:88},
+  {sku:"SKU-1004", item:"Frozen enzyme vial (mock)", loc:"Cold Room B", qty:9},
+];
+let scans = 0;
+const $ = id => document.getElementById(id);
+$("loc").innerHTML = locations.map(l=>`<option>${l.name}</option>`).join("");
+const tempOf = name => locations.find(l=>l.name===name);
+function render(){
+  $("rows").innerHTML = stock.map((s,i)=>{
+    const l = tempOf(s.loc), inRange = l.temp>=l.range[0] && l.temp<=l.range[1];
+    return `<tr data-i="${i}"><td><b>${s.sku}</b></td><td>${s.item}</td><td>${s.loc}</td>
+      <td>${l.temp}°C <span class="pill ${inRange?"ok":"warn"}">${inRange?"in range":"out of range"}</span></td>
+      <td>${s.qty}</td></tr>`;
+  }).join("");
+  document.querySelectorAll("#rows tr").forEach(tr=>tr.onclick=()=>{
+    const s = stock[+tr.dataset.i]; $("barcode").value=s.sku; $("loc").value=s.loc; $("barcode").focus();
+  });
+  $("s-skus").textContent = new Set(stock.map(s=>s.sku)).size;
+  $("s-units").textContent = stock.reduce((a,s)=>a+s.qty,0);
+  $("s-scans").textContent = scans;
+}
+function record(){
+  const sku = $("barcode").value.trim().toUpperCase(), qty = Math.max(1, +$("qty").value||1);
+  const action = $("action").value, loc = $("loc").value, msg = $("msg");
+  if(!sku){ msg.textContent="Enter a barcode first."; return; }
+  let row = stock.find(s=>s.sku===sku && s.loc===loc);
+  if(action==="out"){
+    if(!row || row.qty<qty){ msg.textContent=`Not enough ${sku} in ${loc} to scan out ${qty}.`; return; }
+    row.qty -= qty;
+  } else if(action==="transfer"){
+    const from = stock.find(s=>s.sku===sku && s.loc!==loc && s.qty>=qty);
+    if(!from){ msg.textContent=`No other location holds ${qty} × ${sku}.`; return; }
+    from.qty -= qty;
+    if(row) row.qty += qty; else stock.push({sku, item:from.item, loc, qty});
+  } else {
+    if(row) row.qty += qty;
+    else stock.push({sku, item:"New item (mock)", loc, qty});
+  }
+  scans++;
+  const label = {in:"scanned in to", out:"scanned out of", transfer:"transferred to"}[action];
+  msg.textContent = `✓ ${qty} × ${sku} ${label} ${loc}.`;
+  const log = $("log");
+  if(scans===1) log.innerHTML="";
+  log.insertAdjacentHTML("afterbegin",
+    `<li><b>${sku}</b> ×${qty} ${label} <b>${loc}</b> · ${new Date().toLocaleTimeString()}</li>`);
+  render(); $("barcode").select();
+}
+$("go").onclick = record;
+$("barcode").addEventListener("keydown", e=>{ if(e.key==="Enter") record(); });
+render(); $("barcode").focus();
+</script>
+</body>
+</html>
